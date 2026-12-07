@@ -58,7 +58,10 @@ def test_tenant_isolation_by_id_does_not_reveal_existence(conn):
     """Customer 1 exists in acme; globex gets the same answer as for a missing id."""
     assert execute(conn, USER3, "get_customer", {"customer_id": 1}) == {"error": "not_found"}
     assert execute(conn, USER3, "get_customer", {"customer_id": 9999}) == {"error": "not_found"}
-    assert execute(conn, USER3, "list_customer_orders", {"customer_id": 1})["orders"] == []
+    for tool in ("get_customer", "list_customer_orders"):
+        other_tenant = execute(conn, USER3, tool, {"customer_id": 1})
+        missing = execute(conn, USER3, tool, {"customer_id": 9999})
+        assert other_tenant == missing == {"error": "not_found"}
 
 
 def test_tenant_cannot_be_chosen_through_arguments(conn):

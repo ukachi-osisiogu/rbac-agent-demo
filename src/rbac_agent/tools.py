@@ -69,6 +69,12 @@ def _get_customer(conn: sqlite3.Connection, p: Principal, a: CustomerIdArgs) -> 
 
 
 def _list_customer_orders(conn: sqlite3.Connection, p: Principal, a: CustomerIdArgs) -> dict:
+    exists = conn.execute(
+        "SELECT 1 FROM customers WHERE tenant_id = ? AND id = ?", (p.tenant, a.customer_id)
+    ).fetchone()
+    # As in _get_customer: another tenant's customer looks exactly like a missing one.
+    if not exists:
+        return {"error": "not_found"}
     rows = conn.execute(
         "SELECT o.id, o.order_date, o.product, o.quantity, o.amount_sek, o.status "
         "FROM orders o JOIN customers c ON c.id = o.customer_id "

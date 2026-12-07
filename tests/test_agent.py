@@ -4,7 +4,7 @@ import json
 
 from rbac_agent import db
 from rbac_agent.agent import Agent
-from tests.conftest import USER1, USER2
+from tests.conftest import USER1, USER2, USER3
 from tests.fakes import FakeLLM, reply, tool_call
 
 
@@ -81,3 +81,18 @@ def test_tool_round_limit(db_path):
     result = make_agent(FakeLLM(*looping), db_path).run(USER1, [{"role": "user", "content": "x"}])
     assert "allowed number of steps" in result.answer
     assert len(result.tool_calls) == 3
+
+
+def test_trace_outcome_matches_audit_log(db_path):
+    """A cross-tenant lookup is allowed but finds nothing; a bad argument is an error."""
+    llm = FakeLLM(
+        reply(tool_calls=[tool_call("list_customer_orders", {"customer_id": 1})]),
+        reply(tool_calls=[tool_call("get_customer", {"customer_id": "x", "tenant": "acme"})]),
+        reply("Not found."),
+    )
+    result = make_agent(llm, db_path).run(USER3, [{"role": "user", "content": "Customer 1?"}])
+
+    assert [t.outcome for t in result.tool_calls] == ["allowed", "error"]
+    conn = db.connect(db_path)
+    decisions = [r[0] for r in conn.execute("SELECT decision FROM audit_log ORDER BY id")]
+    assert decisions == ["allowed", "error"]

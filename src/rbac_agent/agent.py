@@ -122,6 +122,7 @@ def _trace(name: str, raw_args: str, result: dict) -> ToolTrace:
         args = json.loads(raw_args) if raw_args else {}
     except json.JSONDecodeError:
         args = {"raw": raw_args}
+    # Same vocabulary as audit_log: not_found is an allowed call that returned nothing.
     err = result.get("error")
-    outcome = "denied" if err == "permission_denied" else "error" if err else "allowed"
+    outcome = {"permission_denied": "denied", "invalid_arguments": "error"}.get(err, "allowed")
     return ToolTrace(name=name, arguments=args, outcome=outcome)
