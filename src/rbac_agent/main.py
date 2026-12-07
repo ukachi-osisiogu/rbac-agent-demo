@@ -6,6 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+import openai
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -51,6 +52,19 @@ def _build_llm_client(settings: Settings) -> Any:
         api_key=settings.llm_api_key.get_secret_value() if settings.llm_api_key else None,
         base_url=settings.llm_base_url,
     )
+
+
+def _llm_error_detail(exc: openai.APIError) -> str:
+    """A short, actionable message for the UI. The provider's full error goes to the log."""
+    if isinstance(exc, openai.AuthenticationError):
+        return "The LLM provider rejected the API key. Check LLM_API_KEY in .env."
+    if isinstance(exc, openai.RateLimitError):
+        return "The LLM provider is rate limiting this key or the account has no credit left."
+    if isinstance(exc, openai.NotFoundError):
+        return "The LLM provider does not recognise the model. Check LLM_MODEL in .env."
+    if isinstance(exc, openai.APIConnectionError):
+        return "Could not reach the LLM provider. Check LLM_BASE_URL and your network."
+    return "The LLM provider returned an error. See the agent logs for details."
 
 
 def create_app(
@@ -130,7 +144,11 @@ def create_app(
             raise HTTPException(
                 status_code=503, detail="LLM is not configured. Set LLM_API_KEY in .env."
             )
-        result = agent.run(principal, [m.model_dump() for m in body.messages])
+        try:
+            result = agent.run(principal, [m.model_dump() for m in body.messages])
+        except openai.APIError as exc:
+            log.error("LLM request failed: %s", exc)
+            raise HTTPException(status_code=502, detail=_llm_error_detail(exc)) from exc
         return {"answer": result.answer, "tool_calls": [asdict(t) for t in result.tool_calls]}
 
     return app

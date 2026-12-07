@@ -1,5 +1,9 @@
 """End-to-end through the HTTP API with a fake identity provider and a scripted LLM."""
 
+from types import SimpleNamespace
+
+import httpx
+import openai
 import pytest
 from fastapi.testclient import TestClient
 
@@ -72,6 +76,41 @@ def test_chat_without_llm_key_returns_503(make_client):
             headers={"Authorization": "Bearer tok-user1"},
         )
         assert r.status_code == 503
+
+
+class FailingLLM:
+    """An LLM client whose every call fails the way the OpenAI SDK does."""
+
+    def __init__(self, exc: Exception):
+        def _raise(**_kwargs):
+            raise exc
+
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=_raise))
+
+
+def _status_error(cls, status: int) -> openai.APIStatusError:
+    req = httpx.Request("POST", "https://llm.test/v1/chat/completions")
+    return cls("provider error", response=httpx.Response(status, request=req), body=None)
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        (_status_error(openai.RateLimitError, 429), "no credit"),
+        (_status_error(openai.AuthenticationError, 401), "LLM_API_KEY"),
+        (_status_error(openai.NotFoundError, 404), "LLM_MODEL"),
+        (openai.APIConnectionError(request=httpx.Request("POST", "https://llm.test")), "reach"),
+    ],
+)
+def test_chat_llm_failure_returns_clear_502(make_client, exc, expected):
+    with make_client(FailingLLM(exc)) as c:
+        r = c.post(
+            "/api/chat",
+            json={"messages": [{"role": "user", "content": "hi"}]},
+            headers={"Authorization": "Bearer tok-user1"},
+        )
+    assert r.status_code == 502
+    assert expected in r.json()["detail"]
 
 
 def test_chat_user1_vs_user2(make_client):

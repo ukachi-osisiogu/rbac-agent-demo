@@ -202,6 +202,9 @@ Interactive API docs: http://localhost:8000/docs
 
 - **Chat returns "LLM is not configured"**: set `LLM_API_KEY` in `.env`, then
   `docker compose up -d` (Compose re-reads `.env` on restart).
+- **Chat returns "The LLM provider ..." (HTTP 502)**: the key, credit, model name or base
+  URL was rejected by the provider. The message says which; `docker compose logs agent` has
+  the full error.
 - **Login fails for a mock user**: the passwords are seeded on first start only. Use the
   values that were in `.env` then, or reset with `docker compose down -v`.
 - **Port already in use**: change the host side of `ports` in `docker-compose.yml`
