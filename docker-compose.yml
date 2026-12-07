@@ -1,0 +1,38 @@
+name: rbac-agent-demo
+
+services:
+  pocketbase:
+    build: ./pocketbase
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PB_ADMIN_EMAIL: ${PB_ADMIN_EMAIL:-admin@example.com}
+      PB_ADMIN_PASSWORD: ${PB_ADMIN_PASSWORD:-change-me-admin-123}
+    ports:
+      - "8090:8090"
+    volumes:
+      - pb_data:/pb/pb_data
+    restart: unless-stopped
+
+  agent:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Service-to-service address inside the Compose network (overrides .env).
+      POCKETBASE_URL: http://pocketbase:8090
+      DATABASE_PATH: /data/app.db
+    ports:
+      - "8000:8000"
+    volumes:
+      - app_data:/data
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pb_data:
+  app_data:
