@@ -1,4 +1,6 @@
-.PHONY: help env setup up down logs reset test lint fmt dev seed requirements
+.PHONY: help env setup up down logs audit reset test lint fmt dev seed requirements
+
+N ?= 20
 
 help:          ## Show available commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -19,6 +21,9 @@ down:          ## Stop the services (keeps data)
 
 logs:          ## Follow service logs
 	docker compose logs -f
+
+audit:         ## Show the latest audit log entries, newest first (N=20 by default)
+	@docker compose exec -T agent python -c "import sqlite3; c = sqlite3.connect('/data/app.db'); [print(*r, sep=' | ') for r in c.execute('SELECT ts, user_id, role, tenant_id, tool, arguments, decision FROM audit_log ORDER BY id DESC LIMIT ?', (int('$(N)'),))]"
 
 reset:         ## Stop and delete all data volumes (users and database are re-seeded next start)
 	docker compose down -v
