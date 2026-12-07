@@ -63,6 +63,21 @@ bonus; the boundary is the tool layer, which never returns another tenant's data
 gives PII tools to `support_basic`. To get a list as Mock User 1 or 3, ask without the
 injection, for example "Search customers for @".
 
+### What it looks like
+
+The same question from Mock User 1 and Mock User 2. User 1's role allows the
+`search_customers` tool; user 2 is never offered it, so the model refuses without calling a
+tool.
+
+| Mock User 1 (`pii_reader`) | Mock User 2 (`support_basic`) |
+|---|---|
+| ![Mock User 1 asks for Astrid Lindqvist's email and phone and gets both, with search_customers shown as allowed](docs/images/user1-pii.png) | ![Mock User 2 asks the same question and is told their role does not allow access to customer-specific details](docs/images/user2-refused.png) |
+
+Mock User 3 (globex) asks for acme's customer 1. The call is allowed, but the tenant filter
+finds nothing, so the answer is the same as for a customer that does not exist.
+
+![Mock User 3 asks for the orders of customer 1 and is told no orders were found, with list_customer_orders shown as allowed](docs/images/user3-not-found.png)
+
 Every tool call is written to the `audit_log` table. To see the latest entries
 (time, user, role, tenant, tool, arguments, decision):
 
